@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TechStore Full-Stack</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans">
+
+        <!-- Navbar -->
+    <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-10">
+        <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap justify-between items-center gap-4">
+            <h1 class="text-2xl font-bold text-cyan-400">⚡ TechStore</h1>
+            
+            <div class="flex gap-2 flex-1 max-w-md">
+                <input type="text" id="buscador" placeholder="Buscar productos o specs..." 
+                    class="w-full px-3 py-2 rounded bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:border-cyan-400">
+               <select id="filtro-categoria" class="px-3 py-2 rounded bg-slate-800 border border-slate-700 text-sm">
+    <option value="Todas">Todas</option>
+    <option value="Laptops">Laptops</option>
+    <option value="Smartphones">Smartphones</option>
+    <option value="Audio">Audio</option>
+    <option value="Accesorios">Accesorios</option>
+    <option value="Impresoras">Impresoras</option>
+    <option value="Monitores">Monitores</option>
+</select>
+            </div>
+
+            <button onclick="toggleCarrito()" class="bg-cyan-600 hover:bg-cyan-500 px-4 py-2 rounded font-semibold text-sm">
+                🛒 Carrito (<span id="contador-carrito">0</span>)
+            </button>
+        </div>
+    </header>
+
+    <!-- Catálogo -->
+    <main class="max-w-6xl mx-auto px-4 py-8">
+        <div id="grid-productos" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <!-- Los productos se cargan desde Node.js -->
+        </div>
+    </main>
+
+    <!-- Panel Lateral del Carrito -->
+    <div id="modal-carrito" class="fixed inset-0 bg-black/70 hidden justify-end z-20">
+        <div class="bg-slate-900 w-full max-w-md h-full p-6 flex flex-col justify-between border-l border-slate-800">
+            <div>
+                <div class="flex justify-between items-center border-b border-slate-800 pb-4">
+                    <h2 class="text-xl font-bold">Tu Carrito</h2>
+                    <button onclick="toggleCarrito()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+                </div>
+                <div id="lista-carrito" class="mt-4 space-y-4 max-h-[50vh] overflow-y-auto"></div>
+            </div>
+
+            <div class="border-t border-slate-800 pt-4 space-y-3">
+                <!-- Cupón -->
+                <div class="flex gap-2">
+                    <input type="text" id="input-cupon" placeholder="Cupón (ej. TECH10)" 
+                        class="flex-1 px-3 py-2 rounded bg-slate-800 border border-slate-700 text-sm uppercase">
+                    <button onclick="aplicarCupon()" class="bg-slate-700 hover:bg-slate-600 px-3 py-2 rounded text-sm">Aplicar</button>
+                </div>
+
+                <div class="text-sm space-y-1 text-slate-300">
+                    <div class="flex justify-between"><span>Subtotal:</span><span id="subtotal">$0</span></div>
+                    <div class="flex justify-between text-emerald-400"><span>Descuento:</span><span id="descuento">-$0</span></div>
+                    <div class="flex justify-between text-lg font-bold text-white pt-2 border-t border-slate-800">
+                        <span>Total:</span><span id="total">$0</span>
+                    </div>
+                </div>
+
+                <!-- Datos rápidos del cliente -->
+                <input type="text" id="cliente-nombre" placeholder="Tu nombre completo" 
+                    class="w-full px-3 py-2 rounded bg-slate-800 border border-slate-700 text-sm">
+
+                <button onclick="procesarCompra()" class="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold py-3 rounded">
+                    Finalizar Compra
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let productosDisponibles = [];
+        let carrito = [];
+        let porcentajeDescuento = 0;
+
+        // 1. Cargar productos desde el servidor Node.js
+        async function cargarProductos() {
+            const categoria = document.getElementById('filtro-categoria').value;
+            const buscar = document.getElementById('buscador').value;
+            
+            const url = `/api/productos?categoria=${encodeURIComponent(categoria)}&buscar=${encodeURIComponent(buscar)}`;
+            const res = await fetch(url);
+            productosDisponibles = await res.json();
+            
+            renderizarProductos();
+        }
+
+        function renderizarProductos() {
+            const grid = document.getElementById('grid-productos');
+            grid.innerHTML = productosDisponibles.map(p => `
+                <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex flex-col justify-between">
+                    <div>
+                        <img src="${p.imagen}" alt="${p.nombre}" class="w-full h-36 object-cover">
+                        <div class="p-4">
+                            <span class="text-xs text-cyan-400 font-semibold">${p.categoria}</span>
+                            <h3 class="text-lg font-bold mt-1">${p.nombre}</h3>
+                            <p class="text-xs text-slate-400 mt-1">${p.specs}</p>
+                        </div>
+                    </div>
+                    <div class="p-4 pt-0">
+                        <div class="flex justify-between items-center mb-3">
+                            <span class="text-xl font-bold text-white">$${p.precio.toLocaleString()}</span>
+                            <span class="text-xs ${p.stock > 0 ? 'text-emerald-400' : 'text-red-400'}">
+                                ${p.stock > 0 ? `Stock: ${p.stock}` : 'Agotado'}
+                            </span>
+                        </div>
+                        <button onclick="agregarAlCarrito(${p.id})" ${p.stock === 0 ? 'disabled' : ''}
+                            class="w-full py-2 rounded font-semibold text-sm transition ${p.stock > 0 ? 'bg-cyan-600 hover:bg-cyan-500 text-white' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
+                            ${p.stock > 0 ? 'Agregar al carrito' : 'Sin stock'}
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // 2. Lógica del Carrito
+        function agregarAlCarrito(id) {
+            const producto = productosDisponibles.find(p => p.id === id);
+            const itemExistente = carrito.find(item => item.id === id);
+
+            if (itemExistente) {
+                if (itemExistente.cantidad < producto.stock) {
+                    itemExistente.cantidad++;
+                } else {
+                    alert('No hay más stock disponible de este producto.');
+                    return;
+                }
+            } else {
+                carrito.push({ ...producto, cantidad: 1 });
+            }
+            actualizarCarritoUI();
+        }
+
+        function eliminarDelCarrito(id) {
+            carrito = carrito.filter(item => item.id !== id);
+            actualizarCarritoUI();
+        }
+
+        function actualizarCarritoUI() {
+            const lista = document.getElementById('lista-carrito');
+            document.getElementById('contador-carrito').innerText = carrito.reduce((acc, i) => acc + i.cantidad, 0);
+
+            if (carrito.length === 0) {
+                lista.innerHTML = '<p class="text-slate-400 text-sm text-center py-8">Tu carrito está vacío</p>';
+            } else {
+                lista.innerHTML = carrito.map(item => `
+                    <div class="flex justify-between items-center bg-slate-800 p-3 rounded">
+                        <div>
+                            <h4 class="font-semibold text-sm">${item.nombre}</h4>
+                            <p class="text-xs text-slate-400">$${item.precio.toLocaleString()} x ${item.cantidad}</p>
+                        </div>
+                        <button onclick="eliminarDelCarrito(${item.id})" class="text-red-400 hover:text-red-300 text-xs">Eliminar</button>
+                    </div>
+                `).join('');
+            }
+
+            const subtotal = carrito.reduce((acc, i) => acc + (i.precio * i.cantidad), 0);
+            const descuento = subtotal * porcentajeDescuento;
+            const total = subtotal - descuento;
+
+            document.getElementById('subtotal').innerText = `$${subtotal.toLocaleString()}`;
+            document.getElementById('descuento').innerText = `-$${descuento.toLocaleString()}`;
+            document.getElementById('total').innerText = `$${total.toLocaleString()}`;
+        }
+
+        // 3. Validar cupón contra el Backend
+        async function aplicarCupon() {
+            const codigo = document.getElementById('input-cupon').value;
+            const res = await fetch('/api/cupon', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ codigo })
+            });
+
+            const data = await res.json();
+            if (res.ok && data.valido) {
+                porcentajeDescuento = data.descuento;
+                alert(`¡Cupón aplicado! ${data.descuento * 100}% de descuento.`);
+                actualizarCarritoUI();
+            } else {
+                alert(data.mensaje || 'Cupón inválido');
+            }
+        }
+
+        // 4. Enviar orden al Backend (Checkout)
+        async function procesarCompra() {
+            const cliente = document.getElementById('cliente-nombre').value.trim();
+            if (!cliente) return alert('Por favor escribe tu nombre.');
+            if (carrito.length === 0) return alert('El carrito está vacío.');
+
+            const subtotal = carrito.reduce((acc, i) => acc + (i.precio * i.cantidad), 0);
+            const total = subtotal - (subtotal * porcentajeDescuento);
+
+            const res = await fetch('/api/checkout', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ cliente, carrito, total })
+            });
+
+            const data = await res.json();
+            if (res.ok) {
+                alert(`✅ ${data.mensaje}\nNúmero de orden: ${data.orden.ordenId}`);
+                carrito = [];
+                porcentajeDescuento = 0;
+                document.getElementById('input-cupon').value = '';
+                document.getElementById('cliente-nombre').value = '';
+                actualizarCarritoUI();
+                toggleCarrito();
+                cargarProductos(); // Recargar productos para ver el stock actualizado
+            } else {
+                alert(`❌ Error: ${data.error}`);
+            }
+        }
+
+        function toggleCarrito() {
+            const modal = document.getElementById('modal-carrito');
+            modal.classList.toggle('hidden');
+            modal.classList.toggle('flex');
+        }
+
+        // Eventos de búsqueda y filtro
+        document.getElementById('buscador').addEventListener('input', cargarProductos);
+        document.getElementById('filtro-categoria').addEventListener('change', cargarProductos);
+
+        // Inicializar
+        cargarProductos();
+    </script>
+</body>
+</html>

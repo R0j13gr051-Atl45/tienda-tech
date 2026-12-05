@@ -1,0 +1,5 @@
+tienda-tech/
+├── package.json
+├── server.js          <-- Backend en Node.js
+└── public/            <-- Archivos del Frontend
+    └── index.html
