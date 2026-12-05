@@ -14,5 +14,13 @@
   "dependencies": {
     "cors": "^2.8.6",
     "express": "^5.3.0"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/R0j13gr051-Atl45/tienda-tech.git"
+  },
+  "bugs": {
+    "url": "https://github.com/R0j13gr051-Atl45/tienda-tech/issues"
+  },
+  "homepage": "https://github.com/R0j13gr051-Atl45/tienda-tech#readme"
 }
